@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:ieeexplore.ieee.org)",
+      "WebSearch",
+      "WebFetch(domain:arxiv.org)",
+      "Bash(python scripts/test_env.py:*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(python:*)",
+      "Bash(python scripts/generate_demos.py:*)",
+      "Bash(l)",
+      "Bash(tail:*)",
+      "Bash(python3:*)",
+      "Bash(cmd.exe:*)",
+      "Bash(echo not found:*)",
+      "Bash(powershell:*)",
+      "Bash(head:*)"
+    ]
+  }
+}

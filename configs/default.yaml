@@ -1,0 +1,74 @@
+# === Environment ===
+env:
+  world_bounds: [-5.0, 5.0]
+  dt: 0.05
+  max_steps: 500
+  v_max: 1.0
+  omega_max: 1.0
+  goal_position: [4.0, 4.0]
+  goal_radius: 0.5
+  collision_radius: 0.3
+  num_obstacles: 3
+  obstacle_radius: 0.4
+  obstacle_speed_max: 0.5
+
+# === Diffusion Policy ===
+diffusion_policy:
+  obs_dim: 17              # 3 state + 2 goal + 12 obstacles (x,y,vx,vy each)
+  action_dim: 2
+  horizon: 16              # action chunk length
+  execute_steps: 4         # receding horizon: execute first N, re-plan
+  num_diffusion_steps: 100
+  hidden_dim: 256
+  num_blocks: 4
+  beta_start: 1.0e-4
+  beta_end: 0.02
+  lr: 1.0e-4
+  batch_size: 256
+  num_epochs: 200
+
+# === DeepReach Value Function ===
+deepreach:
+  state_dim: 3             # relative state [x_rel, y_rel, theta]
+  hidden_dim: 512
+  num_layers: 3
+  omega_0: 30.0
+  lr: 2.0e-5
+  num_epochs: 5000
+  batch_size: 4096
+  time_horizon: 1.0        # BRT look-ahead (seconds)
+  collision_radius: 0.7    # robot_r (0.3) + obstacle_r (0.4)
+
+# === Demo Generation ===
+demos:
+  num_demos: 500
+  method: proportional     # proportional | rrt | both
+  chunk_horizon: 16
+  chunk_stride: 4
+
+# === Training ===
+training:
+  seed: 42
+  device: cuda
+  log_interval: 10
+
+# === Safety Filter ===
+safety_filter:
+  # Classifier guidance
+  guidance_scale: 1.0      # sweep: [0.01, 0.1, 0.5, 1.0, 5.0]
+  guide_start_step: null   # null = all steps; int = last N steps only
+
+  # Safety projection
+  safety_margin: 0.05      # sweep: [0.0, 0.01, 0.05, 0.1]
+  projection_step_size: 0.1
+  projection_max_iter: 10
+
+# === Evaluation ===
+evaluation:
+  num_episodes: 200
+  num_seeds: 50
+  methods:
+    - baseline
+    - guidance
+    - projection
+    - rrt
