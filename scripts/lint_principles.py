@@ -172,6 +172,8 @@ def check_checkpoint_loading(files):
             continue
 
         for i, line in enumerate(lines, 1):
+            if "noqa" in line:
+                continue
             if "torch.load" in line and "weights_only=False" in line:
                 violations.append(Violation(
                     f, i, "P4: Checkpoint Loading",

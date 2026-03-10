@@ -98,8 +98,9 @@ class ClassifierGuidance:
             obstacle_velocities=obstacle_velocities,
         )
 
-        # Soft-min weighting: focus gradient on most unsafe waypoints
-        weighted_value = soft_min_safety(values)  # (B,)
+        # Soft-min over future waypoints only — t=0 is the initial state,
+        # which actions cannot change. Including it starves the gradient.
+        weighted_value = soft_min_safety(values[:, 1:])  # (B,)
 
         # Gradient w.r.t. x0 directly — clean signal
         grad = torch.autograd.grad(

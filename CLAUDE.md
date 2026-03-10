@@ -31,9 +31,10 @@ scripts/                  Entry points and tooling
 
 docs/                     Deep context (organized by type)
   design-docs/              Design decisions, golden principles, lessons learned
-  exec-plans/               Living implementation plans (active/ and completed/)
+  exec-plans/               Architecture/code changes (active/ and completed/)
+  experiments/              Science — hypotheses, results, analysis (active/ and completed/)
   references/               Paper summaries, external docs
-  experiments.md            How to run the full pipeline
+  getting-started.md        How to run the full pipeline
   quality-score.md          Module-by-module quality grades
 ```
 
@@ -65,9 +66,13 @@ Read `docs/design-docs/golden-principles.md` before writing code. Summary:
 
 After writing code, run: `python scripts/lint_principles.py`
 
-## ExecPlans
+## ExecPlans (Architecture Changes)
 
-For complex multi-file work, use an ExecPlan per `docs/exec-plans/plans.md`. Store active plans in `docs/exec-plans/active/`, move to `completed/` when done.
+For code/architecture changes, use an ExecPlan per `docs/exec-plans/plans.md`. Store active plans in `docs/exec-plans/active/`, move to `completed/` when done.
+
+## Experiments (Science)
+
+For hypotheses, ablations, and evaluation campaigns, use an experiment doc per `docs/experiments/experiment-template.md`. Store in `docs/experiments/active/`, move to `completed/` when done. Cross-reference ExecPlans when experiments need architecture changes.
 
 ## Deeper Context
 
@@ -77,8 +82,10 @@ For complex multi-file work, use an ExecPlan per `docs/exec-plans/plans.md`. Sto
 | Design decisions & rationale | `docs/design-docs/design.md` |
 | Golden principles | `docs/design-docs/golden-principles.md` |
 | Lessons learned (principle candidates) | `docs/design-docs/lessons-learned.md` |
-| How to run experiments | `docs/experiments.md` |
+| How to run the pipeline | `docs/getting-started.md` |
 | Quality grades per module | `docs/quality-score.md` |
 | Tech debt & violations | `docs/exec-plans/tech-debt-tracker.md` |
 | ExecPlan template | `docs/exec-plans/plans.md` |
-| Current research plan | `docs/exec-plans/active/constrained-sampling.md` |
+| Experiment template | `docs/experiments/experiment-template.md` |
+| Current experiment | `docs/experiments/active/alm-amplified-correction.md` |
+| Prior experiment (completed) | `docs/experiments/completed/alm-constrained-sampling-v1.md` |

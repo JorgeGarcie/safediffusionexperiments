@@ -46,7 +46,7 @@ from config import COLLISION_RADIUS, SAFETY_MARGIN
 
 def load_diffusion_policy(checkpoint_path, device):
     """Load trained diffusion policy from checkpoint."""
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)  # noqa: checkpoint contains numpy arrays (action_mean/std)
     args = ckpt.get("args", {})
 
     model = DiffusionPolicy(

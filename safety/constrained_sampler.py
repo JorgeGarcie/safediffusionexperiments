@@ -115,11 +115,16 @@ class ConstrainedSampler:
         )
         # values: (B, H+1), min_val: (B,)
 
+        # Exclude t=0 (initial state) — actions can't change it, so its
+        # gradient is zero. Including it makes soft-min focus all weight
+        # on a waypoint with no gradient, starving later waypoints.
+        values_future = values[:, 1:]  # (B, H)
+
         # Constraint: g = max(0, margin - min_V)
         # Use soft-min for smooth gradients (same as projection.py)
         temperature = SOFTMIN_TEMPERATURE
-        weights = torch.softmax(-values / temperature, dim=1)  # (B, H+1)
-        soft_min_V = (weights * values).sum(dim=1)  # (B,)
+        weights = torch.softmax(-values_future / temperature, dim=1)  # (B, H)
+        soft_min_V = (weights * values_future).sum(dim=1)  # (B,)
 
         g = torch.relu(self.safety_margin - soft_min_V)  # (B,)
 
@@ -218,7 +223,9 @@ class ConstrainedSampler:
                     lambda_history.append(lam.mean().item())
                     g_history.append(g_val.mean().item())
 
-                except RuntimeError:
+                except RuntimeError as e:
+                    import warnings
+                    warnings.warn(f"ALM gradient failed at DDIM step {i}: {e}")
                     lambda_history.append(lam.mean().item())
                     g_history.append(0.0)
             else:

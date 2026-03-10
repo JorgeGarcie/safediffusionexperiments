@@ -114,9 +114,10 @@ class SafetyProjection:
                 info["final_min_V"] = min_val.min().item()
                 return self._clip_actions(actions_proj), info
 
-            # Compute gradient: we want to increase the minimum value
-            # Use soft-min for smooth gradients
-            weighted_value = soft_min_safety(values).sum()
+            # Compute gradient over future waypoints only — t=0 is the
+            # initial state, which actions cannot change.
+            # (Stopping criterion above still checks all waypoints.)
+            weighted_value = soft_min_safety(values[:, 1:]).sum()
 
             grad = torch.autograd.grad(weighted_value, actions_opt)[0]
 

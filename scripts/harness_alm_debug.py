@@ -79,6 +79,7 @@ def instrumented_constrained_sample(
                 time_horizon=1.0, dt=dt, obstacle_velocities=obstacle_velocities,
             )
             entry["x0_pred_min_V"] = minV_pred.item()
+            entry["x0_pred_future_min_V"] = vals_pred[0, 1:].min().item()
 
         should_constrain = (t <= guide_start_step) if guide_start_step is not None else True
         entry["should_constrain"] = should_constrain
@@ -104,8 +105,10 @@ def instrumented_constrained_sample(
                 time_horizon=1.0, dt=dt, obstacle_velocities=obstacle_velocities,
             )
 
-            weights = torch.softmax(-vals_grad / SOFTMIN_TEMPERATURE, dim=1)
-            soft_min_V = (weights * vals_grad).sum(dim=1)
+            # Exclude t=0 — initial state can't be changed by actions
+            vals_future = vals_grad[:, 1:]
+            weights = torch.softmax(-vals_future / SOFTMIN_TEMPERATURE, dim=1)
+            soft_min_V = (weights * vals_future).sum(dim=1)
             g = torch.relu(SAFETY_MARGIN - soft_min_V)
 
             entry["g_val"] = g.item()
@@ -132,11 +135,15 @@ def instrumented_constrained_sample(
                     actions_safe_d[..., 0] = torch.clamp(actions_safe_d[..., 0], 0.0, 1.0)
                     actions_safe_d[..., 1] = torch.clamp(actions_safe_d[..., 1], -1.0, 1.0)
                     traj_safe = forward_rollout(robot_state.detach(), actions_safe_d, dt=dt)
-                    _, minV_safe = evaluate_safety_along_trajectory(
+                    vals_safe, minV_safe = evaluate_safety_along_trajectory(
                         traj_safe, obstacle_positions.detach(), value_fn,
                         time_horizon=1.0, dt=dt, obstacle_velocities=obstacle_velocities,
                     )
                     entry["x0_safe_min_V"] = minV_safe.item()
+                    future_min_safe = vals_safe[0, 1:].min().item()
+                    future_min_pred = entry["x0_pred_future_min_V"]
+                    entry["future_V_delta"] = future_min_safe - future_min_pred
+                    entry["future_V_improved"] = future_min_safe > future_min_pred
                     entry["V_improved"] = minV_safe.item() > minV_pred.item()
                     entry["V_delta"] = minV_safe.item() - minV_pred.item()
 
@@ -283,16 +290,15 @@ def main():
         for e in step_log:
             if e["g_val"] > 0 or e["ddim_step"] in [0, len(step_log) - 1]:
                 constrain_str = "Y" if e["should_constrain"] else "N"
+                future_delta = e.get("future_V_delta", 0.0)
+                future_imp = e.get("future_V_improved", False)
                 print(f"  step {e['ddim_step']:2d} (t={e['t']:3d}) | "
-                      f"constrain={constrain_str} | "
                       f"g={e['g_val']:.4f} | "
-                      f"lambda={e['lambda']:.4f} | "
-                      f"V_pred={e['x0_pred_min_V']:+.4f} | "
-                      f"V_safe={e['x0_safe_min_V']:+.4f} | "
-                      f"delta={e['V_delta']:+.4f} | "
-                      f"improved={e['V_improved']} | "
-                      f"grad_raw={e['grad_norm_raw']:.6f} | "
-                      f"correction={e['correction_magnitude']:.4f}")
+                      f"lam={e['lambda']:.3f} | "
+                      f"V_all={e['x0_pred_min_V']:+.4f} | "
+                      f"V_future={e.get('x0_pred_future_min_V', 0):+.4f} | "
+                      f"fut_delta={future_delta:+.4f} ({'+' if future_imp else '-'}) | "
+                      f"grad={e['grad_norm_raw']:.5f}")
 
         # Q3: Check if correction persists to next step
         for j in range(len(step_log) - 1):

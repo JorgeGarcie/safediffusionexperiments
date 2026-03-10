@@ -42,7 +42,7 @@ Every ExecPlan must contain these living-document sections, kept up to date thro
 ```
 # <Short, action-oriented description>
 
-This ExecPlan is a living document maintained per docs/plans/PLANS.md.
+This ExecPlan is a living document maintained per docs/exec-plans/plans.md.
 
 ## Purpose / Big Picture
 
