@@ -56,15 +56,18 @@ def evaluate_safety_along_trajectory(
     value_fn,
     time_horizon: float = 1.0,
     dt: float = 0.05,
+    obstacle_velocities: torch.Tensor = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Evaluate multi-obstacle value function along a trajectory.
 
     Args:
         trajectory: (B, H+1, 3) predicted states
-        obstacle_positions: (B, N, 2) or (N, 2) obstacle positions
+        obstacle_positions: (B, N, 2) or (N, 2) obstacle positions at t=0
         value_fn: MultiObstacleValue instance
         time_horizon: BRT time horizon
         dt: timestep
+        obstacle_velocities: (B, N, 2) or (N, 2) obstacle velocities for
+            forward prediction. If None, obstacles are treated as static.
     Returns:
         values: (B, H+1) value at each waypoint
         min_value: (B,) minimum value along trajectory
@@ -73,6 +76,8 @@ def evaluate_safety_along_trajectory(
 
     if obstacle_positions.dim() == 2:
         obstacle_positions = obstacle_positions.unsqueeze(0).expand(B, -1, -1)
+    if obstacle_velocities is not None and obstacle_velocities.dim() == 2:
+        obstacle_velocities = obstacle_velocities.unsqueeze(0).expand(B, -1, -1)
 
     values = []
     for t_idx in range(L):
@@ -80,7 +85,13 @@ def evaluate_safety_along_trajectory(
         t_remaining = max(time_horizon - t_idx * dt, 0.0)
         time = torch.full((B, 1), t_remaining, device=trajectory.device)
 
-        V = value_fn.value(trajectory[:, t_idx], obstacle_positions, time)
+        # Predict obstacle positions at this future timestep
+        if obstacle_velocities is not None:
+            obs_pos_t = obstacle_positions + obstacle_velocities * (t_idx * dt)
+        else:
+            obs_pos_t = obstacle_positions
+
+        V = value_fn.value(trajectory[:, t_idx], obs_pos_t, time)
         values.append(V.squeeze(-1))
 
     values = torch.stack(values, dim=1)  # (B, L)

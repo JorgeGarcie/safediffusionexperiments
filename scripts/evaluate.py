@@ -39,6 +39,8 @@ from models.diffusion_policy import DiffusionPolicy
 from models.deepreach_value import DeepReachValue, MultiObstacleValue
 from safety.classifier_guidance import ClassifierGuidance
 from safety.projection import SafetyProjection
+from safety.mppi_filter import MPPIFilter
+from safety.constrained_sampler import ConstrainedSampler
 from safety.dynamics import forward_rollout
 from planning.rrt_star import RRTStar, ProportionalController
 
@@ -185,7 +187,9 @@ def make_guided_action_fn(guidance, device):
                                    device=device).unsqueeze(0)
         obs_pos = torch.tensor(env.obstacle_positions, dtype=torch.float32,
                                device=device).unsqueeze(0)
-        actions = guidance.sample(obs_t, robot_state, obs_pos)
+        obs_vel = torch.tensor(env.obstacle_velocities, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        actions = guidance.sample(obs_t, robot_state, obs_pos, obs_vel)
         return actions[0].detach().cpu().numpy()
     return fn
 
@@ -204,7 +208,9 @@ def make_projection_action_fn(policy, projection, device, use_ddim=False):
                                    device=device).unsqueeze(0)
         obs_pos = torch.tensor(env.obstacle_positions, dtype=torch.float32,
                                device=device).unsqueeze(0)
-        safe_actions, proj_info = projection.project(actions, robot_state, obs_pos)
+        obs_vel = torch.tensor(env.obstacle_velocities, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        safe_actions, proj_info = projection.project(actions, robot_state, obs_pos, obs_vel)
         return safe_actions[0].detach().cpu().numpy()
     return fn
 
@@ -231,6 +237,38 @@ def make_rrt_action_fn(planner):
             action = controller.get_action(env.state, goal, obstacles, rng)
             actions.append(action)
         return np.array(actions)
+    return fn
+
+
+def make_mppi_action_fn(mppi_filter, device):
+    """Create action function for MPPI-filtered diffusion."""
+    def fn(obs, env):
+        obs_t = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
+        robot_state = torch.tensor(env.state, dtype=torch.float32,
+                                   device=device).unsqueeze(0)
+        obs_pos = torch.tensor(env.obstacle_positions, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        obs_vel = torch.tensor(env.obstacle_velocities, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        actions, info = mppi_filter.sample(obs_t, robot_state, obs_pos, obs_vel)
+        return actions[0].detach().cpu().numpy()
+    return fn
+
+
+def make_constrained_action_fn(constrained_sampler, device, use_layered=False):
+    """Create action function for ALM-constrained diffusion sampling."""
+    def fn(obs, env):
+        obs_t = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
+        robot_state = torch.tensor(env.state, dtype=torch.float32,
+                                   device=device).unsqueeze(0)
+        obs_pos = torch.tensor(env.obstacle_positions, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        obs_vel = torch.tensor(env.obstacle_velocities, dtype=torch.float32,
+                               device=device).unsqueeze(0)
+        actions, info = constrained_sampler.sample(
+            obs_t, robot_state, obs_pos, obs_vel, use_layered=use_layered,
+        )
+        return actions[0].detach().cpu().numpy()
     return fn
 
 
@@ -325,7 +363,12 @@ def main():
                         default=os.path.join(os.path.dirname(__file__), "..", "results"))
     parser.add_argument("--methods", type=str, nargs="+",
                         default=["baseline", "guidance", "projection", "rrt"],
-                        choices=["baseline", "guidance", "projection", "rrt"])
+                        choices=["baseline", "guidance", "projection", "rrt",
+                                 "mppi", "constrained", "constrained_layered"])
+    parser.add_argument("--mppi_samples", type=int, default=64)
+    parser.add_argument("--mppi_temperature", type=float, default=10.0)
+    parser.add_argument("--alm_rho", type=float, default=1.0)
+    parser.add_argument("--alm_alpha", type=float, default=0.5)
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -384,6 +427,40 @@ def main():
     if "rrt" in args.methods:
         planner = RRTStar()
         method_fns["RRT*"] = make_rrt_action_fn(planner)
+
+    if "mppi" in args.methods and policy is not None and multi_value is not None:
+        projection_for_mppi = SafetyProjection(
+            multi_value, safety_margin=args.safety_margin,
+        )
+        mppi = MPPIFilter(
+            policy, multi_value,
+            num_samples=args.mppi_samples,
+            temperature=args.mppi_temperature,
+            projection=projection_for_mppi,
+        )
+        method_fns["MPPI"] = make_mppi_action_fn(mppi, device)
+
+    if "constrained" in args.methods and policy is not None and multi_value is not None:
+        constrained = ConstrainedSampler(
+            policy, multi_value,
+            rho=args.alm_rho,
+            alpha=args.alm_alpha,
+        )
+        method_fns["Constrained"] = make_constrained_action_fn(
+            constrained, device, use_layered=False)
+
+    if "constrained_layered" in args.methods and policy is not None and multi_value is not None:
+        projection_for_layered = SafetyProjection(
+            multi_value, safety_margin=args.safety_margin,
+        )
+        constrained_layered = ConstrainedSampler(
+            policy, multi_value,
+            rho=args.alm_rho,
+            alpha=args.alm_alpha,
+            projection=projection_for_layered,
+        )
+        method_fns["Constrained+Layered"] = make_constrained_action_fn(
+            constrained_layered, device, use_layered=True)
 
     if not method_fns:
         print("No methods available. Train models first.")

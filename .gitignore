@@ -1,3 +1,29 @@
-results
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Results and data (regeneratable)
+results/
+
+# Checkpoints (large binary files)
+checkpoints/*.pt
+
+# Data
+demos/*.npz
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/

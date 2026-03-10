@@ -58,6 +58,7 @@ class SafetyProjection:
         actions: torch.Tensor,
         robot_state: torch.Tensor,
         obstacle_positions: torch.Tensor,
+        obstacle_velocities: torch.Tensor = None,
     ) -> Tuple[torch.Tensor, dict]:
         """Project actions toward safety.
 
@@ -65,6 +66,7 @@ class SafetyProjection:
             actions: (B, H, 2) action chunks from diffusion policy
             robot_state: (B, 3) current robot state [x, y, theta]
             obstacle_positions: (B, N, 2) or (N, 2) obstacle positions
+            obstacle_velocities: (B, N, 2) or (N, 2) obstacle velocities (optional)
         Returns:
             safe_actions: (B, H, 2) projected actions
             info: dict with projection statistics
@@ -78,6 +80,7 @@ class SafetyProjection:
         actions_proj = actions.detach().clone()
         robot_state_det = robot_state.detach()
         obs_det = obstacle_positions.detach()
+        vel_det = obstacle_velocities.detach() if obstacle_velocities is not None else None
 
         info = {
             "num_iterations": 0,
@@ -93,10 +96,11 @@ class SafetyProjection:
             # Forward rollout
             trajectory = forward_rollout(robot_state_det, actions_opt, dt=self.dt)
 
-            # Evaluate safety
+            # Evaluate safety (with predicted obstacle motion)
             values, min_val = evaluate_safety_along_trajectory(
                 trajectory, obs_det, self.value_fn,
-                time_horizon=self.time_horizon, dt=self.dt
+                time_horizon=self.time_horizon, dt=self.dt,
+                obstacle_velocities=vel_det,
             )
 
             if iteration == 0:
@@ -130,7 +134,8 @@ class SafetyProjection:
             trajectory = forward_rollout(robot_state_det, actions_proj, dt=self.dt)
             values, min_val = evaluate_safety_along_trajectory(
                 trajectory, obs_det, self.value_fn,
-                time_horizon=self.time_horizon, dt=self.dt
+                time_horizon=self.time_horizon, dt=self.dt,
+                obstacle_velocities=vel_det,
             )
             info["final_min_V"] = min_val.min().item()
 

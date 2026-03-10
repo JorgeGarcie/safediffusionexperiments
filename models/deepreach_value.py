@@ -275,9 +275,11 @@ class MultiObstacleValue(nn.Module):
         V_flat = self.model.value(rel_flat, t_flat)  # (B*N, 1)
         V_per_obs = V_flat.reshape(B, N)  # (B, N)
 
-        # Conservative: take min over obstacles
-        V_total, _ = V_per_obs.min(dim=1, keepdim=True)  # (B, 1)
-        return V_total
+        # Conservative: the most dangerous obstacle has the largest V (most positive
+        # in the trained BRT convention where V > 0 = unsafe). Take max, then negate
+        # so the rest of the codebase can use V > 0 = safe convention.
+        V_total, _ = V_per_obs.max(dim=1, keepdim=True)  # (B, 1)
+        return -V_total
 
     def gradient(
         self,

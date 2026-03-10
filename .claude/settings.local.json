@@ -15,7 +15,16 @@
       "Bash(cmd.exe:*)",
       "Bash(echo not found:*)",
       "Bash(powershell:*)",
-      "Bash(head:*)"
+      "Bash(head:*)",
+      "WebFetch(domain:openreview.net)",
+      "WebFetch(domain:proceedings.iclr.cc)",
+      "WebFetch(domain:liner.com)",
+      "Bash(git:*)",
+      "Bash(wc:*)",
+      "Bash(grep:*)",
+      "Bash(ls:*)",
+      "Bash(for scale:*)",
+      "Bash(cat /home/aquabot/VisionFT/SafeDiffusionExp/safediffusionexperiments/.gitignore 2>/dev/null; echo \"EXIT:$?\")"
     ]
   }
 }
