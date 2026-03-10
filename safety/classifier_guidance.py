@@ -12,12 +12,12 @@ Key design choices (informed by SafeDiffuser / Constrained Diffusers):
 """
 
 import torch
-import torch.nn as nn
 from typing import Optional
 
 from models.diffusion_policy import DiffusionPolicy, sinusoidal_embedding
 from models.deepreach_value import MultiObstacleValue
-from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
+from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory, soft_min_safety
+from config import DUBINS_DT, ACTION_CLAMP
 
 
 class ClassifierGuidance:
@@ -36,7 +36,7 @@ class ClassifierGuidance:
         diffusion_policy: DiffusionPolicy,
         value_fn: MultiObstacleValue,
         guidance_scale: float = 1.0,
-        dt: float = 0.05,
+        dt: float = DUBINS_DT,
         time_horizon: float = 1.0,
         guide_start_step: Optional[int] = 25,
     ):
@@ -83,13 +83,13 @@ class ClassifierGuidance:
         actions_pred = x0.reshape(B, H, action_dim)
         actions_denorm = self.policy.denormalize_actions(actions_pred)
 
-        # Clamp to valid Dubins car action range: v in [0, 1], omega in [-1, 1]
-        actions_denorm = actions_denorm.clone()
-        actions_denorm[..., 0] = torch.clamp(actions_denorm[..., 0], 0.0, 1.0)
-        actions_denorm[..., 1] = torch.clamp(actions_denorm[..., 1], -1.0, 1.0)
+        # Clamp to valid Dubins action range (no in-place ops — preserves autograd)
+        v_clamped = torch.clamp(actions_denorm[..., 0], 0.0, 1.0)
+        w_clamped = torch.clamp(actions_denorm[..., 1], -1.0, 1.0)
+        actions_clamped = torch.stack([v_clamped, w_clamped], dim=-1)
 
         # Forward rollout
-        trajectory = forward_rollout(robot_state, actions_denorm, dt=self.dt)
+        trajectory = forward_rollout(robot_state, actions_clamped, dt=self.dt)
 
         # Evaluate safety (with predicted obstacle motion)
         values, min_val = evaluate_safety_along_trajectory(
@@ -99,9 +99,7 @@ class ClassifierGuidance:
         )
 
         # Soft-min weighting: focus gradient on most unsafe waypoints
-        temperature = 0.1
-        weights = torch.softmax(-values / temperature, dim=1)  # (B, H+1)
-        weighted_value = (weights * values).sum(dim=1)  # (B,)
+        weighted_value = soft_min_safety(values)  # (B,)
 
         # Gradient w.r.t. x0 directly — clean signal
         grad = torch.autograd.grad(
@@ -171,7 +169,7 @@ class ClassifierGuidance:
 
                 alpha_bar = policy.alphas_cumprod[t]
                 x0_pred = (x - torch.sqrt(1 - alpha_bar) * noise_pred) / torch.sqrt(alpha_bar)
-                x0_pred = torch.clamp(x0_pred, -3.0, 3.0)
+                x0_pred = torch.clamp(x0_pred, -ACTION_CLAMP, ACTION_CLAMP)
 
             # Safety guidance: project x0_pred toward safety
             should_guide = True
@@ -186,7 +184,7 @@ class ClassifierGuidance:
                         obstacle_velocities,
                     )
                     x0_safe = x0_pred + self.guidance_scale * grad_x0
-                    x0_safe = torch.clamp(x0_safe, -3.0, 3.0)
+                    x0_safe = torch.clamp(x0_safe, -ACTION_CLAMP, ACTION_CLAMP)
                 except RuntimeError:
                     pass
 
@@ -230,7 +228,7 @@ class ClassifierGuidance:
                 noise_pred = policy.noise_net(obs, x, t_embed)
 
                 x0_pred = policy.predict_x0(x, noise_pred, t)
-                x0_pred = torch.clamp(x0_pred, -3.0, 3.0)
+                x0_pred = torch.clamp(x0_pred, -ACTION_CLAMP, ACTION_CLAMP)
 
             # Safety guidance on x0
             should_guide = True
@@ -245,7 +243,7 @@ class ClassifierGuidance:
                         obstacle_velocities,
                     )
                     x0_safe = x0_pred + self.guidance_scale * grad_x0
-                    x0_safe = torch.clamp(x0_safe, -3.0, 3.0)
+                    x0_safe = torch.clamp(x0_safe, -ACTION_CLAMP, ACTION_CLAMP)
                 except RuntimeError:
                     pass
 

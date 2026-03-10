@@ -25,7 +25,6 @@ import time
 import numpy as np
 import torch
 import matplotlib.pyplot as plt
-from collections import defaultdict
 from tqdm import tqdm
 
 # Fix Windows console encoding
@@ -41,8 +40,8 @@ from safety.classifier_guidance import ClassifierGuidance
 from safety.projection import SafetyProjection
 from safety.mppi_filter import MPPIFilter
 from safety.constrained_sampler import ConstrainedSampler
-from safety.dynamics import forward_rollout
 from planning.rrt_star import RRTStar, ProportionalController
+from config import COLLISION_RADIUS, SAFETY_MARGIN
 
 
 def load_diffusion_policy(checkpoint_path, device):
@@ -68,7 +67,7 @@ def load_diffusion_policy(checkpoint_path, device):
     return model
 
 
-def load_deepreach_value(checkpoint_path, device, collision_radius=0.7):
+def load_deepreach_value(checkpoint_path, device, collision_radius=COLLISION_RADIUS):
     """Load trained DeepReach value function."""
     model = DeepReachValue(
         state_dim=3, hidden_dim=512, num_layers=3,
@@ -357,7 +356,7 @@ def main():
     parser.add_argument("--horizon", type=int, default=16)
     parser.add_argument("--execute_steps", type=int, default=4)
     parser.add_argument("--guidance_scale", type=float, default=1.0)
-    parser.add_argument("--safety_margin", type=float, default=0.05)
+    parser.add_argument("--safety_margin", type=float, default=SAFETY_MARGIN)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--output_dir", type=str,
                         default=os.path.join(os.path.dirname(__file__), "..", "results"))

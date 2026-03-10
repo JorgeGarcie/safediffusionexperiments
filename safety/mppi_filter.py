@@ -15,6 +15,7 @@ from models.diffusion_policy import DiffusionPolicy
 from models.deepreach_value import MultiObstacleValue
 from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
 from safety.projection import SafetyProjection
+from config import DUBINS_DT
 
 
 class MPPIFilter:
@@ -33,7 +34,7 @@ class MPPIFilter:
         value_fn: MultiObstacleValue,
         num_samples: int = 64,
         temperature: float = 10.0,
-        dt: float = 0.05,
+        dt: float = DUBINS_DT,
         time_horizon: float = 1.0,
         projection: Optional[SafetyProjection] = None,
         selection: str = "best",  # "best" or "weighted"

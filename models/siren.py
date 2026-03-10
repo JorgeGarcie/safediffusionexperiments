@@ -10,7 +10,6 @@ Periodic Activation Functions", NeurIPS 2020.
 import torch
 import torch.nn as nn
 import numpy as np
-from typing import Optional
 
 
 class SineLayer(nn.Module):

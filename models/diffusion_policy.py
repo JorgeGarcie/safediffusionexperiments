@@ -11,6 +11,8 @@ import numpy as np
 import math
 from typing import Optional, Tuple
 
+from config import ACTION_CLAMP
+
 
 def sinusoidal_embedding(timesteps: torch.Tensor, dim: int) -> torch.Tensor:
     """Sinusoidal positional embedding for diffusion timesteps.
@@ -313,7 +315,7 @@ class DiffusionPolicy(nn.Module):
             # Predicted x0
             alpha_bar = self.alphas_cumprod[t]
             x0_pred = (x - torch.sqrt(1 - alpha_bar) * noise_pred) / torch.sqrt(alpha_bar)
-            x0_pred = torch.clamp(x0_pred, -3.0, 3.0)  # stability
+            x0_pred = torch.clamp(x0_pred, -ACTION_CLAMP, ACTION_CLAMP)  # stability
 
             if i < len(timesteps) - 1:
                 t_prev = timesteps[i + 1]

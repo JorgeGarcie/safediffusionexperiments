@@ -7,11 +7,13 @@ for use with autograd-based safety methods.
 import torch
 from typing import Tuple
 
+from config import DUBINS_DT, SOFTMIN_TEMPERATURE
+
 
 def forward_rollout(
     state: torch.Tensor,
     actions: torch.Tensor,
-    dt: float = 0.05,
+    dt: float = DUBINS_DT,
 ) -> torch.Tensor:
     """Differentiable forward rollout of Dubins car dynamics.
 
@@ -25,6 +27,10 @@ def forward_rollout(
     Returns:
         states: (B, H+1, 3) predicted states (including initial)
     """
+    assert state.dim() == 2 and state.shape[-1] == 3, \
+        f"state must be (B, 3), got {state.shape}. Pass robot_state[:3] not full obs."
+    assert actions.dim() == 3 and actions.shape[-1] == 2, \
+        f"actions must be (B, H, 2), got {actions.shape}"
     B, H, _ = actions.shape
     device = state.device
 
@@ -55,7 +61,7 @@ def evaluate_safety_along_trajectory(
     obstacle_positions: torch.Tensor,
     value_fn,
     time_horizon: float = 1.0,
-    dt: float = 0.05,
+    dt: float = DUBINS_DT,
     obstacle_velocities: torch.Tensor = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Evaluate multi-obstacle value function along a trajectory.
@@ -72,6 +78,8 @@ def evaluate_safety_along_trajectory(
         values: (B, H+1) value at each waypoint
         min_value: (B,) minimum value along trajectory
     """
+    assert trajectory.dim() == 3 and trajectory.shape[-1] == 3, \
+        f"trajectory must be (B, T, 3), got {trajectory.shape}"
     B, L, _ = trajectory.shape
 
     if obstacle_positions.dim() == 2:
@@ -98,3 +106,19 @@ def evaluate_safety_along_trajectory(
     min_value, _ = values.min(dim=1)     # (B,)
 
     return values, min_value
+
+
+def soft_min_safety(values, temperature=SOFTMIN_TEMPERATURE):
+    """
+    Soft-min aggregation of safety values along trajectory.
+
+    Focuses gradient signal on the most unsafe waypoints.
+
+    Args:
+        values: (B, T) safety values along trajectory
+        temperature: lower = harder min. Default 0.1.
+    Returns:
+        (B,) soft-min safety value per batch element
+    """
+    weights = torch.softmax(-values / temperature, dim=1)
+    return (weights * values).sum(dim=1)

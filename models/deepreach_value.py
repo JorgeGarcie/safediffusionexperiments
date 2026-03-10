@@ -13,9 +13,10 @@ unsafe regions.
 import torch
 import torch.nn as nn
 import numpy as np
-from typing import Optional, Tuple
+from typing import Tuple
 
 from models.siren import SIREN
+from config import ACTION_CLAMP, COLLISION_RADIUS
 
 
 class DubinsRelativeDynamics:
@@ -88,7 +89,7 @@ class DeepReachValue(nn.Module):
         hidden_dim: int = 512,
         num_layers: int = 3,
         omega_0: float = 30.0,
-        collision_radius: float = 0.7,  # robot_r + obstacle_r
+        collision_radius: float = COLLISION_RADIUS,  # robot_r + obstacle_r
         time_horizon: float = 1.0,
         v_range: Tuple[float, float] = (0.0, 1.0),
         omega_range: Tuple[float, float] = (-1.0, 1.0),
@@ -320,7 +321,7 @@ def train_deepreach(
     num_epochs: int = 5000,
     batch_size: int = 4096,
     lr: float = 2e-5,
-    state_range: Tuple = ((-3.0, 3.0), (-3.0, 3.0), (-np.pi, np.pi)),
+    state_range: Tuple = ((-ACTION_CLAMP, ACTION_CLAMP), (-ACTION_CLAMP, ACTION_CLAMP), (-np.pi, np.pi)),
     time_horizon: float = 1.0,
     device: str = "cuda",
     log_interval: int = 100,

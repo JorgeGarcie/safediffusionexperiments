@@ -63,9 +63,23 @@ def check_magic_numbers(files):
         except Exception:
             continue
 
+        in_docstring = False
         for i, line in enumerate(lines, 1):
             stripped = line.strip()
-            if stripped.startswith("#") or stripped.startswith('"""') or stripped.startswith("'''"):
+            # Track multi-line docstrings
+            if '"""' in stripped or "'''" in stripped:
+                quote = '"""' if '"""' in stripped else "'''"
+                count_quotes = stripped.count(quote)
+                if count_quotes == 1:
+                    in_docstring = not in_docstring
+                    continue
+                # Opening and closing on same line — skip this line
+                continue
+            if in_docstring:
+                continue
+            if stripped.startswith("#"):
+                continue
+            if "noqa" in stripped:
                 continue
             for magic, (const_name, desc) in suspects.items():
                 # Look for the number as a standalone float literal (not inside a string)
@@ -134,8 +148,8 @@ def check_missing_shape_assertions(files):
                 lines = content.split("\n")
                 for i, line in enumerate(lines):
                     if f"def {func_name}" in line:
-                        # Look ahead 10 lines for an assert
-                        lookahead = "\n".join(lines[i:i+10])
+                        # Look ahead 25 lines for an assert (docstrings push them further)
+                        lookahead = "\n".join(lines[i:i+25])
                         if "assert" not in lookahead and ".shape" not in lookahead:
                             violations.append(Violation(
                                 f, i + 1, "P3: Boundary Validation",
@@ -234,10 +248,14 @@ def check_unused_imports(files):
                 if name in line:
                     count += 1
             if count == 0:
+                # Skip if the import line has a noqa comment
+                import_line = lines[lineno - 1] if lineno <= len(lines) else ""
+                if "noqa" in import_line:
+                    continue
                 violations.append(Violation(
                     f, lineno, "Dead Code",
                     f"Import '{name}' appears unused",
-                    f"Remove unused import, or add a `# noqa: used by X` comment if it's re-exported."
+                    f"Remove unused import, or add a `# noqa: re-export` comment if it's re-exported."
                 ))
 
     return violations
@@ -283,7 +301,7 @@ def main():
 
     print(f"Total: {total} violations")
     print("Run with --strict to fail CI on violations.")
-    print("See docs/GOLDEN_PRINCIPLES.md for full rules and fix patterns.")
+    print("See docs/design-docs/golden-principles.md for rules, docs/exec-plans/tech-debt-tracker.md for fix status.")
 
     if args.strict:
         return 1

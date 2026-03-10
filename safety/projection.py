@@ -8,10 +8,11 @@ Method B from the plan: post-hoc projection onto safe set.
 """
 
 import torch
-from typing import Optional, Tuple
+from typing import Tuple
 
 from models.deepreach_value import MultiObstacleValue
-from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
+from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory, soft_min_safety
+from config import SAFETY_MARGIN, DUBINS_DT
 
 
 class SafetyProjection:
@@ -29,10 +30,10 @@ class SafetyProjection:
     def __init__(
         self,
         value_fn: MultiObstacleValue,
-        safety_margin: float = 0.05,
+        safety_margin: float = SAFETY_MARGIN,
         step_size: float = 0.1,
         max_iterations: int = 10,
-        dt: float = 0.05,
+        dt: float = DUBINS_DT,
         time_horizon: float = 1.0,
         v_range: Tuple[float, float] = (0.0, 1.0),
         omega_range: Tuple[float, float] = (-1.0, 1.0),
@@ -115,9 +116,7 @@ class SafetyProjection:
 
             # Compute gradient: we want to increase the minimum value
             # Use soft-min for smooth gradients
-            temperature = 0.1
-            weights = torch.softmax(-values / temperature, dim=1)  # (B, H+1)
-            weighted_value = (weights * values).sum(dim=1).sum()
+            weighted_value = soft_min_safety(values).sum()
 
             grad = torch.autograd.grad(weighted_value, actions_opt)[0]
 

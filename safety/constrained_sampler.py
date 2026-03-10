@@ -15,12 +15,13 @@ as constraint (not generic differentiable function) and layered fallback.
 """
 
 import torch
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple
 
 from models.diffusion_policy import DiffusionPolicy, sinusoidal_embedding
 from models.deepreach_value import MultiObstacleValue
 from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
 from safety.projection import SafetyProjection
+from config import DUBINS_DT, ACTION_CLAMP, SOFTMIN_TEMPERATURE
 
 
 class ConstrainedSampler:
@@ -44,7 +45,7 @@ class ConstrainedSampler:
         value_fn: MultiObstacleValue,
         rho: float = 1.0,
         alpha: float = 0.5,
-        dt: float = 0.05,
+        dt: float = DUBINS_DT,
         time_horizon: float = 1.0,
         guide_start_step: Optional[int] = 25,
         projection: Optional[SafetyProjection] = None,
@@ -98,10 +99,10 @@ class ConstrainedSampler:
         actions_pred = x0.reshape(B, H, action_dim)
         actions_denorm = self.policy.denormalize_actions(actions_pred)
 
-        # Clamp to valid Dubins action range
-        actions_clamped = actions_denorm.clone()
-        actions_clamped[..., 0] = torch.clamp(actions_clamped[..., 0], 0.0, 1.0)
-        actions_clamped[..., 1] = torch.clamp(actions_clamped[..., 1], -1.0, 1.0)
+        # Clamp to valid Dubins action range (no in-place ops — preserves autograd)
+        v_clamped = torch.clamp(actions_denorm[..., 0], 0.0, 1.0)
+        w_clamped = torch.clamp(actions_denorm[..., 1], -1.0, 1.0)
+        actions_clamped = torch.stack([v_clamped, w_clamped], dim=-1)
 
         # Forward rollout
         trajectory = forward_rollout(robot_state.detach(), actions_clamped, dt=self.dt)
@@ -116,7 +117,7 @@ class ConstrainedSampler:
 
         # Constraint: g = max(0, margin - min_V)
         # Use soft-min for smooth gradients (same as projection.py)
-        temperature = 0.1
+        temperature = SOFTMIN_TEMPERATURE
         weights = torch.softmax(-values / temperature, dim=1)  # (B, H+1)
         soft_min_V = (weights * values).sum(dim=1)  # (B,)
 
@@ -190,7 +191,7 @@ class ConstrainedSampler:
 
                 alpha_bar = policy.alphas_cumprod[t]
                 x0_pred = (x - torch.sqrt(1 - alpha_bar) * noise_pred) / torch.sqrt(alpha_bar)
-                x0_pred = torch.clamp(x0_pred, -3.0, 3.0)
+                x0_pred = torch.clamp(x0_pred, -ACTION_CLAMP, ACTION_CLAMP)
 
             # Determine if we should apply ALM at this step
             should_constrain = True
@@ -207,7 +208,7 @@ class ConstrainedSampler:
 
                     # Apply correction
                     x0_safe = x0_pred + self.alpha * grad
-                    x0_safe = torch.clamp(x0_safe, -3.0, 3.0)
+                    x0_safe = torch.clamp(x0_safe, -ACTION_CLAMP, ACTION_CLAMP)
 
                     # Update dual variable (key insight from Constrained Diffusers:
                     # lambda accumulates, giving constraint memory across steps)

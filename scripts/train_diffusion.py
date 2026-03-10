@@ -16,13 +16,13 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader
-from tqdm import tqdm
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from models.diffusion_policy import DiffusionPolicy, sinusoidal_embedding
 from models.deepreach_value import DeepReachValue, MultiObstacleValue
-from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
+from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory, soft_min_safety
+from config import COLLISION_RADIUS, SAFETY_MARGIN, DUBINS_DT, ACTION_CLAMP
 
 
 class DemoDataset(Dataset):
@@ -83,7 +83,7 @@ def load_value_function(checkpoint_path, device):
     """Load frozen DeepReach value function for safety loss."""
     model = DeepReachValue(
         state_dim=3, hidden_dim=512, num_layers=3,
-        collision_radius=0.7,
+        collision_radius=COLLISION_RADIUS,
     ).to(device)
     model.load_state_dict(torch.load(checkpoint_path, map_location=device,
                                      weights_only=True))
@@ -97,7 +97,7 @@ def load_value_function(checkpoint_path, device):
 
 @torch.enable_grad()
 def compute_safety_loss(model, value_fn, obs, noisy_actions, noise_pred, t,
-                        safety_margin=0.05, dt=0.05, max_t=25,
+                        safety_margin=SAFETY_MARGIN, dt=DUBINS_DT, max_t=25,
                         guidance_step=0.1):
     """Compute safety loss by distilling classifier guidance into noise targets.
 
@@ -148,7 +148,7 @@ def compute_safety_loss(model, value_fn, obs, noisy_actions, noise_pred, t,
     # --- Step 1: Tweedie estimate (detached from noise network) ---
     with torch.no_grad():
         x0_pred = (noisy_f - sqrt_1mab * noise_pred_f) / sqrt_ab
-        x0_pred = torch.clamp(x0_pred, -3.0, 3.0)
+        x0_pred = torch.clamp(x0_pred, -ACTION_CLAMP, ACTION_CLAMP)
 
     # --- Step 2: Compute safety gradient dV/dx0 directly ---
     x0 = x0_pred.detach().requires_grad_(True)
@@ -176,9 +176,7 @@ def compute_safety_loss(model, value_fn, obs, noisy_actions, noise_pred, t,
     )
 
     # Soft-min weighting: focus gradient on most unsafe waypoints
-    temperature = 0.1
-    weights = torch.softmax(-values / temperature, dim=1)
-    weighted_value = (weights * values).sum(dim=1)  # (B,)
+    weighted_value = soft_min_safety(values)  # (B,)
 
     # Gradient of weighted value w.r.t. x0 (direction that increases safety)
     grad_x0 = torch.autograd.grad(weighted_value.sum(), x0)[0]  # (B, H*action_dim)
@@ -190,7 +188,7 @@ def compute_safety_loss(model, value_fn, obs, noisy_actions, noise_pred, t,
     # --- Step 3: Safety-corrected x0 ---
     # Always push toward more safety — the normalized gradient gives direction,
     # guidance_step controls how far to push.
-    x0_safe = torch.clamp(x0_pred + guidance_step * grad_x0, -3.0, 3.0)
+    x0_safe = torch.clamp(x0_pred + guidance_step * grad_x0, -ACTION_CLAMP, ACTION_CLAMP)
 
     # --- Step 4: Convert x0_safe to noise target ---
     # x_t = sqrt(αbar) * x0 + sqrt(1-αbar) * eps
@@ -224,7 +222,7 @@ def train(args):
 
     # Load pretrained checkpoint for fine-tuning
     if args.pretrained_ckpt and os.path.exists(args.pretrained_ckpt):
-        ckpt = torch.load(args.pretrained_ckpt, map_location=device, weights_only=False)
+        ckpt = torch.load(args.pretrained_ckpt, map_location=device, weights_only=True)
         model.load_state_dict(ckpt["model_state_dict"])
         print(f"Loaded pretrained model from {args.pretrained_ckpt}")
 
@@ -368,7 +366,7 @@ def main():
     # Safety-aware training
     parser.add_argument("--safety_lambda", type=float, default=0.0,
                         help="Weight for safety loss (0 = no safety loss)")
-    parser.add_argument("--safety_margin", type=float, default=0.05,
+    parser.add_argument("--safety_margin", type=float, default=SAFETY_MARGIN,
                         help="Safety margin for softplus penalty")
     parser.add_argument("--deepreach_ckpt", type=str, default=None,
                         help="Path to DeepReach value function checkpoint")

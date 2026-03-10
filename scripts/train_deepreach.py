@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from models.deepreach_value import DeepReachValue, train_deepreach
+from config import COLLISION_RADIUS
 
 
 def visualize_value_function(model, device, save_path, theta=0.0):
@@ -74,7 +75,7 @@ def main():
     parser.add_argument("--num_epochs", type=int, default=5000)
     parser.add_argument("--batch_size", type=int, default=4096)
     parser.add_argument("--lr", type=float, default=2e-5)
-    parser.add_argument("--collision_radius", type=float, default=0.7,
+    parser.add_argument("--collision_radius", type=float, default=COLLISION_RADIUS,
                         help="Combined robot + obstacle radius")
     parser.add_argument("--time_horizon", type=float, default=1.0)
     parser.add_argument("--device", type=str, default="cuda")

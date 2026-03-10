@@ -11,6 +11,8 @@ from gymnasium import spaces
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
+from config import DUBINS_DT
+
 
 class DubinsCarEnv(gym.Env):
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 20}
@@ -19,7 +21,7 @@ class DubinsCarEnv(gym.Env):
         self,
         render_mode=None,
         world_bounds=(-5.0, 5.0),
-        dt=0.05,
+        dt=DUBINS_DT,
         max_steps=500,
         v_max=1.0,
         omega_max=1.0,
@@ -222,7 +224,7 @@ class DubinsCarEnv(gym.Env):
                 self.obstacle_velocities[i, 0] * 0.5,
                 self.obstacle_velocities[i, 1] * 0.5,
                 head_width=0.1,
-                head_length=0.05,
+                head_length=0.05,  # noqa: matplotlib rendering, not physics
                 fc="red",
                 ec="red",
             )

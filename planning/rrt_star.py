@@ -7,6 +7,8 @@ Uses forward-simulation of [v, omega] controls for the steer function.
 import numpy as np
 from typing import List, Tuple, Optional
 
+from config import DUBINS_DT
+
 
 class Node:
     __slots__ = ["state", "parent", "cost", "controls"]
@@ -23,7 +25,7 @@ class RRTStar:
     def __init__(
         self,
         world_bounds: Tuple[float, float] = (-5.0, 5.0),
-        dt: float = 0.05,
+        dt: float = DUBINS_DT,
         v_max: float = 1.0,
         omega_max: float = 1.0,
         collision_radius: float = 0.3,

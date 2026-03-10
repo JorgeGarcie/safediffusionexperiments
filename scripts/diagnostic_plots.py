@@ -13,18 +13,16 @@ import argparse
 import numpy as np
 import torch
 import matplotlib.pyplot as plt
-from collections import defaultdict
 from tqdm import tqdm
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from envs.dubins_env import DubinsCarEnv
-from models.diffusion_policy import DiffusionPolicy
-from models.deepreach_value import DeepReachValue, MultiObstacleValue
+from models.deepreach_value import MultiObstacleValue
 from safety.constrained_sampler import ConstrainedSampler
 from safety.projection import SafetyProjection
-from safety.dynamics import forward_rollout, evaluate_safety_along_trajectory
 from scripts.evaluate import load_diffusion_policy, load_deepreach_value
+from config import SAFETY_MARGIN
 
 
 def collect_constrained_diagnostics(
@@ -32,7 +30,7 @@ def collect_constrained_diagnostics(
     rho=1.0, alpha=0.5, seeds=None,
 ):
     """Run constrained sampler and collect per-step diagnostics."""
-    projection = SafetyProjection(value_fn, safety_margin=0.05)
+    projection = SafetyProjection(value_fn, safety_margin=SAFETY_MARGIN)
     sampler = ConstrainedSampler(
         policy, value_fn, rho=rho, alpha=alpha, projection=projection,
     )
